@@ -3055,3 +3055,21 @@ body.e-ink .quota-alert { background: #fff; color: #000; border: 3px solid #000;
   .qb-logo { display: none; }
   .qb { padding: 0; gap: 3px; }
 }
+
+/* Govee lights (LAN API) */
+.w-govee { padding: 9px 12px; display: flex; flex-direction: column; gap: 8px; }
+.w-govee .w-title { color: #fbbf24; }
+.gv-row { display: flex; align-items: center; gap: 10px; min-height: 0; }
+.gv-power { --gv: #888; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 14px; border: 0;
+  background: rgba(255, 255, 255, .08); color: var(--text); font: inherit; font-weight: 600; flex: none; }
+.gv-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--gv); opacity: .35; box-shadow: none; transition: opacity .3s, box-shadow .3s; }
+.w-govee.gv-on .gv-dot { opacity: 1; box-shadow: 0 0 10px var(--gv); }
+.w-govee.gv-on .gv-power { background: color-mix(in srgb, var(--gv) 22%, transparent); }
+.gv-slide { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gv-pct { font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; opacity: .8; }
+.gv-swatches { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; min-height: 0; overflow: hidden; }
+.gv-sw { width: 34px; height: 34px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .18); padding: 0; flex: none; }
+.gv-sw:active { transform: scale(.9); }
+.gv-msg { font-size: .85em; opacity: .7; }
+.gv-msg:empty { display: none; }
+.w-govee.gv-none .gv-swatches, .w-govee.gv-none .gv-slide { opacity: .4; pointer-events: none; }
