@@ -1,4 +1,4 @@
-import { $, API, D, curPage, pages, PANEL_HEADERS, PREVIEW, LOCALE, Q_STYLE, agentClock, ago, api, bridge, cfg, cfgVersion, configMark, configReadSince, localWriteStored, loadConfig, noteFrameTouch, frameSwipe, color, cssVar, rulesPaused, toggleRulesPause, fillIcon, fmtDur, fmtHM, fmtMem, fmtReset, gotoPageRef, gpuMem, gpusOf, h, en, haptic, icon, openSheet, paceInfo, pad, pairedPcs, quotaProviders, r1, shortDur, shortGpu, store, switchPc, t, tick, toast, transport, emo, labelled, rich, tp, tpv, quotaText } from '../main.js';
+import { $, API, D, curPage, pages, PANEL_HEADERS, PREVIEW, LOCALE, Q_STYLE, agentClock, ago, api, bridge, cfg, cfgVersion, configMark, configReadSince, localWriteStored, loadConfig, noteFrameTouch, frameSwipe, color, cssVar, rulesPaused, toggleRulesPause, fillIcon, fmtDur, fmtHM, fmtMem, fmtReset, gotoPageRef, gpuMem, gpusOf, h, en, haptic, icon, openSheet, paceInfo, pad, pairedPcs, quotaProviders, r1, shortDur, shortGpu, store, switchPc, t, tick, toast, transport, emo, labelled, rich, tp, tpv, quotaText, ringSvg } from '../main.js';
 import { W } from '../registry.js';
 import { canKillAnywhere, dialEl, every } from './helpers.js';
 
@@ -2501,6 +2501,53 @@ W.quotaring = {
       label.textContent = `${st.logo} ${p.name} · ${quotaText(l.label)}`;
       sub.textContent = fmtReset(l.resetsAt) || quotaText(l.resetDescription) || ''; // clock time in the phone's zone and language, then the time left
       sub.className = 'g-sub ' + (pace?.cls === 'over' ? 'hot' : '');
+    };
+    return { update(kind) { if (kind === 'tick' && Date.now() - last < 30_000) return; last = Date.now(); render(); } };
+  },
+};
+
+const qbLabel = (l) => (l.windowSec ? (l.windowSec >= 86400 ? Math.round(l.windowSec / 86400) + 'd' : Math.round(l.windowSec / 3600) + 'h')
+  : quotaText(l.label));
+
+/** The time left, as short as it gets: 1:20 (hours:minutes), or 3d past a day. */
+const qbLeft = (ms) => {
+  const m = Math.max(0, Math.round(ms / 60000));
+  return m >= 1440 ? Math.round(m / 1440) + 'd' : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+};
+
+/** One provider's limits in a single row (3×1): a thin bar per limit and the time to the next reset. */
+W.quotabar = {
+  needs: ['quotas', 'tick'],
+  create(box, { o }) {
+    const prov = o.provider || 'claude', rings = o.look === 'rings';
+    const st = Q_STYLE[String(prov).split('@')[0]] || { color: '#94a3b8', logo: '●' };
+    box.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);
+    if (rings) box.classList.add('qb-rings');
+    let last = 0;
+    // a tall tile (1×2, 1×3) stacks everything and turns the bars upright: style.css, @container (orientation: portrait)
+    const render = () => {
+      const p = quotaProviders().find((x) => x.id === prov);
+      const limits = (p?.limits || []).slice(0, 2);
+      if (!limits.length) { box.replaceChildren(h('div', 'qb', h('span', 'qb-logo', st.logo), h('span', 'qb-wait', D.quotas ? tp('No data') : tp('Waiting…')))); return; }
+      const items = limits.map((l) => {
+        const pct = Math.max(0, Math.min(100, l.percent));
+        let gauge;
+        if (rings) {
+          gauge = h('div', 'q-dial qb-dial');
+          gauge.innerHTML = ringSvg(pct); // numbers only
+          gauge.appendChild(h('div', 'q-pct', String(Math.round(l.percent)), h('small', null, '%')));
+        } else {
+          gauge = h('div', 'qb-track', h('i'));
+        }
+        const item = h('div', 'qb-item', h('span', 'qb-l', qbLabel(l)), gauge, rings ? null : h('b', 'qb-p', Math.round(l.percent) + '%'));
+        item.style.setProperty('--v', pct + '%');
+        item.style.setProperty('--qc', l.percent >= 90 ? 'var(--err)' : l.percent >= 80 ? 'var(--warn)' : 'var(--q)');
+        return item;
+      });
+      const soon = limits.filter((l) => l.resetsAt).sort((a, b) => a.resetsAt - b.resetsAt)[0];
+      box.classList.toggle('hot', limits.some((l) => l.percent >= 90));
+      box.replaceChildren(h('div', 'qb', h('span', 'qb-logo', st.logo), h('div', 'qb-items', ...items),
+        soon ? h('span', 'qb-reset', '↻ ' + qbLeft(soon.resetsAt - Date.now())) : null));
     };
     return { update(kind) { if (kind === 'tick' && Date.now() - last < 30_000) return; last = Date.now(); render(); } };
   },
