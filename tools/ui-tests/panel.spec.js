@@ -809,7 +809,7 @@ test('interface chrome uses inline SVG icons instead of emoji', async ({ page })
   expect(errors).toEqual([]);
 });
 
-test('a gauge keeps its ring while the value does not change, and redraws it when it does', async ({ page }) => {
+test('a gauge keeps its ring, and moves its arc in place when the value changes so it can glide', async ({ page }) => {
   await page.goto('/panel/');
   await expect(page.locator('.w').first()).toBeVisible();
   const r = await page.evaluate(async () => {
@@ -825,8 +825,8 @@ test('a gauge keeps its ring while the value does not change, and redraws it whe
     const same = box.querySelector('.g-dial svg') === first;
     D.state = state(24); widget.update();
     const ring = box.querySelector('.g-dial svg');
-    return { same, redrawn: ring !== first, rings: box.querySelectorAll('.g-dial svg').length,
+    return { same, kept: ring === first, rings: box.querySelectorAll('.g-dial svg').length,
       offset: ring.querySelector('.fg').getAttribute('stroke-dashoffset') };
   });
-  expect(r).toEqual({ same: true, redrawn: true, rings: 1, offset: '66.0' });
+  expect(r).toEqual({ same: true, kept: true, rings: 1, offset: '66.0' });
 });

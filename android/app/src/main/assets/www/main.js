@@ -173,6 +173,8 @@ export const pushHist = (k, v) => { const a = hist[k]; a.push(v ?? 0); if (a.len
 // the agent numbers its samples (pc.seq); a state sent again for a media or volume change carries the same one and
 // adds no point, so the charts move once per sample. Agents before seq send none: every state adds a point, as before
 let histSeq = null;
+/** Counts the samples pushed into hist, so a chart can tell a new sample from a redraw. */
+export let histFrame = 0;
 let histRunId = null;
 
 // ---------------------------------------------------------------- helpers
@@ -753,8 +755,59 @@ export function whiteChartDash(index) {
   return index ? [2 + index, 3] : [];
 }
 
-/** Draws series as area charts. series: [{ data, color, max }] */
+/**
+ * Draws series as area charts. series: [{ data, color, max }]
+ * When a new sample has arrived since the last draw, the line scrolls one step to the left at an even pace over a
+ * second (a sample a second: a steady flow) and the scale eases to its new top, instead of jumping once a second.
+ * No motion on e-ink or with reduced motion.
+ */
+const CHART_GLIDE_MS = 1000;
+const chartGlides = new WeakMap();
 export function chart(canvas, series, opts = {}) {
+  let st = chartGlides.get(canvas);
+  if (!st) chartGlides.set(canvas, st = { frame: histFrame, maxes: null, start: 0, from: null, carry: 0, raf: 0 });
+  st.series = series;
+  st.opts = opts;
+  const maxes = series.map((s) => s.max || 1);
+  if (st.frame !== histFrame) {
+    // one new sample: glide; several (the page was hidden, the panel slept): just draw where things are now
+    const glide = histFrame - st.frame === 1 && st.maxes?.length === maxes.length && smoothMotion();
+    st.frame = histFrame;
+    if (glide) {
+      const now = performance.now();
+      // a sample that comes before the last glide ended: keep the distance still to go, so the line never jumps back
+      st.carry = st.from ? (1 + st.carry) * (1 - glideProgress(st, now)) : 0;
+      st.from = st.from ? glideMaxes(st, now) : st.maxes;
+      st.start = now;
+    } else {
+      st.from = null;
+    }
+  }
+  st.maxes = maxes;
+  if (st.from && smoothMotion()) {
+    if (!st.raf) st.raf = requestAnimationFrame(function step(now) {
+      st.raf = 0;
+      if (!canvas.isConnected || !st.from) return;
+      const p = glideProgress(st, now);
+      drawChart(canvas, st.series, st.opts, (1 + st.carry) * (1 - p), glideMaxes(st, now));
+      if (p < 1) st.raf = requestAnimationFrame(step);
+      else st.from = null;
+    });
+    return;
+  }
+  st.from = null;
+  drawChart(canvas, series, opts, 0, maxes);
+}
+const ease = (p) => (p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2);
+const glideProgress = (st, now) => Math.min(1, Math.max(0, (now - st.start) / CHART_GLIDE_MS));
+function glideMaxes(st, now) {
+  if (!st.from) return st.maxes;
+  const k = ease(glideProgress(st, now));
+  return st.maxes.map((m, i) => (st.from[i] ?? m) + (m - (st.from[i] ?? m)) * k);
+}
+
+/** shift: how far (in steps) the line still sits to the right of where its newest sample belongs. */
+function drawChart(canvas, series, opts, shift, maxes) {
   if (!canvas.clientWidth) return;
   const [g, w, hh, dpr] = sizeCanvas(canvas);
   g.clearRect(0, 0, w, hh);
@@ -764,12 +817,12 @@ export function chart(canvas, series, opts = {}) {
     g.lineWidth = 1;
     for (let i = 1; i < 4; i++) { const y = Math.round((hh * i) / 4) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
   }
-  const top = 4 * dpr, step = w / (HIST - 1);
-  const rendered = (white ? series.map((s, i) => ({ ...s, dash: whiteChartDash(i) })) : series)
+  const top = 4 * dpr, step = w / (HIST - 1), dx = shift * step;
+  const rendered = series.map((s, i) => ({ ...s, max: maxes[i], dash: white ? whiteChartDash(i) : [] }))
     .filter(s => s.data.length >= 2);
   const trace = ({ data, max = 1 }) => {
     max = max || 1;
-    const x0 = w - (data.length - 1) * step;
+    const x0 = w - (data.length - 1) * step + dx;
     const y = v => hh - (Math.min(v, max) / max) * (hh - top);
     g.beginPath();
     g.moveTo(x0, y(data[0]));
@@ -779,7 +832,7 @@ export function chart(canvas, series, opts = {}) {
   // Draw all shading first so a higher series cannot paint over a different series' line.
   for (const s of rendered) {
     const x0 = trace(s);
-    g.lineTo(w, hh);
+    g.lineTo(w + dx, hh);
     g.lineTo(x0, hh);
     g.closePath();
     const grad = g.createLinearGradient(0, 0, 0, hh);
@@ -797,6 +850,29 @@ export function chart(canvas, series, opts = {}) {
     g.stroke();
   }
   if (white) g.setLineDash([]);
+}
+
+/**
+ * Puts a ring into host, or moves the one already there: changing the arc in place lets the CSS transition on
+ * stroke-dashoffset glide it to the new value (a fresh SVG would jump). Returns the ring's <svg>.
+ */
+export function setRing(host, pct, elapsed) {
+  const svg = host.querySelector(':scope > svg');
+  const fg = svg?.querySelector('.fg');
+  const hasTick = !!svg?.querySelector('.pace');
+  if (!fg || hasTick !== (elapsed != null)) {
+    svg?.remove();
+    host.insertAdjacentHTML('afterbegin', ringSvg(pct, elapsed)); // numbers only
+    return host.firstElementChild;
+  }
+  const tmp = document.createElement('div');
+  tmp.innerHTML = ringSvg(pct, elapsed); // numbers only
+  fg.setAttribute('stroke-dashoffset', tmp.querySelector('.fg').getAttribute('stroke-dashoffset'));
+  if (hasTick) {
+    const next = tmp.querySelectorAll('line');
+    svg.querySelectorAll('line').forEach((l, i) => { for (const a of ['x1', 'y1', 'x2', 'y2']) l.setAttribute(a, next[i].getAttribute(a)); });
+  }
+  return svg;
 }
 
 export function ringSvg(pct, elapsed) {
@@ -2946,6 +3022,8 @@ export function frameSwipe(dir) {
 const pageWidth = () => pager.clientWidth || window.innerWidth;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 export const scrollBehavior = () => eInk || reducedMotion.matches ? 'auto' : 'smooth';
+/** Whether values may glide to their new place (charts, rings): not on e-ink, not with reduced motion. */
+export const smoothMotion = () => !eInk && !reducedMotion.matches;
 
 let rotAt = Date.now(); // when automatic rotation last counted from (its own step or any page change)
 export function goPage(i, instant = false) {
@@ -4558,6 +4636,7 @@ export function applyState(s, replayGen = null) {
     if (pc && (pc.seq == null || pc.seq !== histSeq || (pc.runId ?? null) !== histRunId)) {
       histSeq = pc.seq ?? null;
       histRunId = pc.runId ?? null;
+      histFrame++;
       pushHist('cpu', pc.cpu);
       pushHist('gpu', pc.gpu?.util);
       pushHist('ram', pc.ramUsedGb);
