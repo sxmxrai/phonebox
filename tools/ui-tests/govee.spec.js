@@ -77,3 +77,18 @@ test('with all lights chosen, one tap switches every light found', async ({ page
   await page.locator('.w-govee .key').click();
   await expect.poll(() => page.evaluate(() => (window.__goveeSent || []).map((s) => s[0]).sort())).toEqual(['192.168.1.50', '192.168.1.66']);
 });
+
+test('a second tap right after the first does not switch the light straight back', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [], display: { idleReturnSec: 0 },
+      pages: [{ id: 'g', title: 'Licht', widgets: [{ id: 'g1', type: 'govee', x: 0, y: 0, w: 1, h: 1, options: { look: 'button', light: 'AA:01' } }] }] }));
+  });
+  await page.goto('/panel/');
+  const key = page.locator('.w-govee .key');
+  await key.click();
+  await key.click();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.__goveeSent)).toEqual([['192.168.1.50', 'turn', 'on']]);
+});
