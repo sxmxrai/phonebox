@@ -72,4 +72,13 @@ public sealed class GoveeLanTests
         govee.Receive(IPAddress.Parse("8.8.8.8"), Encoding.UTF8.GetBytes("{\"msg\":{\"cmd\":\"devStatus\",\"data\":{\"onOff\":1}}}"));
         Assert.Empty(govee.Known);
     }
+
+    [Fact]
+    public void The_scan_leaves_from_every_private_adapter_once()
+    {
+        var wifi = IPAddress.Parse("192.168.178.73");
+        var ethernet = IPAddress.Parse("192.168.178.88");
+        var sources = GoveeLan.ScanSources([wifi, ethernet, IPAddress.Parse("192.168.178.73"), IPAddress.Parse("100.64.0.5")]);
+        Assert.Equal([wifi, ethernet], sources);
+    }
 }

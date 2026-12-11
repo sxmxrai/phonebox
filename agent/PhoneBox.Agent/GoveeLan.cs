@@ -58,7 +58,7 @@ public sealed class GoveeLan(ILogger<GoveeLan> log) : IDisposable
             if (now - lastScan > ScanEvery || lights.IsEmpty && now - lastScan > TimeSpan.FromSeconds(5))
             {
                 lastScan = now;
-                Send(Multicast, ScanPort, ScanMessage);
+                Scan();
             }
             if (TryLanAddress(extraIp, out var extra) && !lights.ContainsKey(extra.ToString()))
                 lights.TryAdd(extra.ToString(), new Light { Ip = extra.ToString(), SeenUtc = now });
@@ -258,6 +258,30 @@ public sealed class GoveeLan(ILogger<GoveeLan> log) : IDisposable
             catch (SocketException) { await Task.Delay(500, ct).ContinueWith(_ => { }); }
         }
     }
+
+    /// <summary>
+    /// The scan leaves once from every LAN adapter: a computer on the same network twice (Wi-Fi and a USB / Thunderbolt
+    /// Ethernet adapter) would otherwise send it only from the adapter of the default route, where the lights may not hear it.
+    /// </summary>
+    private void Scan()
+    {
+        var sources = ScanSources(WakeOnLan.EligibleNics().Select(n => n.Address));
+        if (socket == null) return;
+        if (sources.Count == 0) { Send(Multicast, ScanPort, ScanMessage); return; }
+        foreach (var from in sources)
+        {
+            try
+            {
+                socket.Client.SetSocketOption(SocketOptionLevel.IP, SocketOptionName.MulticastInterface, from.GetAddressBytes());
+                Send(Multicast, ScanPort, ScanMessage);
+            }
+            catch (SocketException e) { log.LogDebug("Govee: scan from {Ip} failed: {Error}", from, e.SocketErrorCode); }
+        }
+    }
+
+    /// <summary>The private IPv4 addresses to scan from, each once. Public for the tests.</summary>
+    public static IReadOnlyList<IPAddress> ScanSources(IEnumerable<IPAddress> addresses) =>
+        addresses.Where(a => TryLanAddress(a.ToString(), out _)).Distinct().ToList();
 
     private void Send(IPAddress to, int port, byte[] msg)
     {
