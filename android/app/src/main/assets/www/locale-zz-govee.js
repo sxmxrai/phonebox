@@ -29,7 +29,8 @@ window.PhoneBoxLocaleData = Object.assign(pbGoveeMerge(window.PhoneBoxLocaleData
       "Brightness and colours": "Helligkeit und Farben",
       "On / off button only": "Nur An/Aus-Knopf",
       "All lights": "Alle Lichter",
-      "Light's IP address (empty = every Govee light found)": "IP-Adresse des Lichts (leer = alle gefundenen Govee-Lichter)",
+      "Light": "Licht",
+      "All lights found": "Alle gefundenen Lichter",
       "Colour buttons (hex colours, separated by spaces)": "Farbknöpfe (Hex-Farben, mit Leerzeichen getrennt)",
       "White buttons (warm and cold)": "Weiß-Knöpfe (warm und kalt)"
     }

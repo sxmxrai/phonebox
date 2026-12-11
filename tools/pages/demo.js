@@ -791,7 +791,8 @@
     return { ok: true };
   }
 
-  const DEMO_GOVEE = { ip: '192.168.1.50', sku: 'H6056', device: 'demo', on: false, brightness: 40, color: [255, 42, 42], kelvin: 0, online: true };
+  const DEMO_GOVEE = { ip: '192.168.1.50', sku: 'H6056', device: 'AA:01', on: false, brightness: 40, color: [255, 42, 42], kelvin: 0, online: true };
+  const DEMO_GOVEE_2 = { ip: '192.168.1.66', sku: 'H6061', device: 'AA:02', on: false, brightness: 80, color: [255, 255, 255], kelvin: 0, online: true };
   async function handle(method, path, q, body, headers) {
     if (path === '/api/controls/obs') return json(deckObsState());
     if (path.startsWith('/api/controls/obs/') && method === 'POST') {
@@ -993,10 +994,11 @@
     }
     if (path === '/api/calendar') return json(calendar());
     // the Govee widget: one made-up light bar that follows the widget's commands (the tests read window.__goveeSent)
-    if (path === '/api/govee') return json({ error: null, lights: [DEMO_GOVEE] });
+    if (path === '/api/govee') return json({ error: null, lights: [DEMO_GOVEE, DEMO_GOVEE_2] });
     if (path.startsWith('/api/govee/') && method === 'POST') {
       const [, , , ip, cmd] = path.split('/'), v = q.get('value') || '';
       (window.__goveeSent = window.__goveeSent || []).push([decodeURIComponent(ip), cmd, v]);
+      if (decodeURIComponent(ip) !== DEMO_GOVEE.ip) return json({ ok: true });
       if (cmd === 'turn') DEMO_GOVEE.on = v === 'on';
       else if (cmd === 'brightness') Object.assign(DEMO_GOVEE, { brightness: +v, on: true });
       else if (cmd === 'color') Object.assign(DEMO_GOVEE, { color: [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16)), kelvin: 0, on: true });

@@ -3060,11 +3060,11 @@ body.e-ink .quota-alert { background: #fff; color: #000; border: 3px solid #000;
 .w-govee { padding: 9px 12px; display: flex; flex-direction: column; gap: 8px; }
 .w-govee .w-title { color: #fbbf24; }
 .gv-row { display: flex; align-items: center; gap: 10px; min-height: 0; }
-.gv-power { --gv: #888; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 14px; border: 0;
+.gv-power:not(.key) { --gv: #888; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 14px; border: 0;
   background: rgba(255, 255, 255, .08); color: var(--text); font: inherit; font-weight: 600; flex: none; }
 .gv-dot { width: 14px; height: 14px; border-radius: 50%; background: var(--gv); opacity: .35; box-shadow: none; transition: opacity .3s, box-shadow .3s; }
 .w-govee.gv-on .gv-dot { opacity: 1; box-shadow: 0 0 10px var(--gv); }
-.w-govee.gv-on .gv-power { background: color-mix(in srgb, var(--gv) 22%, transparent); }
+.w-govee.gv-on .gv-power:not(.key) { background: color-mix(in srgb, var(--gv) 22%, transparent); }
 .gv-slide { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
 .gv-pct { font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; opacity: .8; }
 .gv-swatches { display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; min-height: 0; overflow: hidden; }
@@ -3073,10 +3073,8 @@ body.e-ink .quota-alert { background: #fff; color: #000; border: 3px solid #000;
 .gv-msg { font-size: .85em; opacity: .7; }
 .gv-msg:empty { display: none; }
 .w-govee.gv-none .gv-swatches, .w-govee.gv-none .gv-slide { opacity: .4; pointer-events: none; }
-.w-govee.gv-btnmode { padding: 6px; gap: 0; }
-.gv-btnmode .gv-power { flex: 1; min-height: 0; flex-direction: column; justify-content: center; gap: 6px; padding: 6px; }
-.gv-btnmode .gv-dot { width: 38%; height: auto; aspect-ratio: 1; max-width: 56px; }
-.gv-btnmode .gv-state { font-size: .95em; }
-.gv-btnmode .gv-label { font-size: .7em; font-weight: 500; opacity: .7; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gv-btnmode .gv-msg { display: none; }
-.w-govee.gv-btnmode.gv-none .gv-power { opacity: .5; }
+.w-govee.gv-btnmode { padding: 0; gap: 0; display: block; container-type: size; }
+.gv-btnmode .gv-power .gv-state { display: none; }
+.gv-btnmode .key .k-icon { font-size: min(40cqh, 30cqw); }
+.gv-btnmode .key .k-label { font-size: clamp(10px, 15cqh, 18px); }
+.w-govee.gv-btnmode.gv-none .key { opacity: .5; }

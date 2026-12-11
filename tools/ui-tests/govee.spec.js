@@ -1,13 +1,13 @@
 const { test, expect } = require('@playwright/test');
 
 // The Govee widget lists the agent's lights, switches them and sends colours and brightness to every light it controls.
-test('the Govee widget shows the light and sends on/off, colour and brightness', async ({ page }) => {
+test('the Govee widget switches only the chosen light: on/off, colour and brightness', async ({ page }) => {
   const sent = () => page.evaluate(() => window.__goveeSent || []);
   await page.goto('/panel/style.css');
   await page.evaluate(() => {
     localStorage.clear();
     localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [], display: { idleReturnSec: 0 },
-      pages: [{ id: 'g', title: 'Licht', widgets: [{ id: 'g1', type: 'govee', x: 0, y: 0, w: 4, h: 3, options: {} }] }] }));
+      pages: [{ id: 'g', title: 'Licht', widgets: [{ id: 'g1', type: 'govee', x: 0, y: 0, w: 4, h: 3, options: { light: 'AA:01' } }] }] }));
   });
   await page.goto('/panel/');
   const w = page.locator('.w-govee');
@@ -34,7 +34,7 @@ test('the Govee widget says how to switch on LAN Control when its light does not
   await page.evaluate(() => {
     localStorage.clear();
     localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [], display: { idleReturnSec: 0 },
-      pages: [{ id: 'g', title: 'Licht', widgets: [{ id: 'g1', type: 'govee', x: 0, y: 0, w: 4, h: 3, options: { ip: '192.168.1.99' } }] }] }));
+      pages: [{ id: 'g', title: 'Licht', widgets: [{ id: 'g1', type: 'govee', x: 0, y: 0, w: 4, h: 3, options: { light: '192.168.1.99' } }] }] }));
   });
   await page.goto('/panel/');
   await expect(page.locator('.w-govee .gv-msg')).toContainText('LAN Control');
@@ -46,19 +46,33 @@ test('the 1x1 button look only switches the light on and off', async ({ page }) 
   await page.evaluate(() => {
     localStorage.clear();
     localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [], display: { idleReturnSec: 0 },
-      pages: [{ id: 'g', title: 'Licht', widgets: [{ id: 'g1', type: 'govee', x: 0, y: 0, w: 1, h: 1, options: { look: 'button' } }] }] }));
+      pages: [{ id: 'g', title: 'Licht', widgets: [{ id: 'g1', type: 'govee', x: 0, y: 0, w: 1, h: 1, options: { look: 'button', light: 'AA:01' } }] }] }));
   });
   await page.goto('/panel/');
   const w = page.locator('.w-govee.gv-btnmode');
-  await expect(w.locator('.gv-state')).toHaveText('Off');
+  await expect(w).toHaveClass(/bare/);
+  await expect(w.locator('.key .k-label')).toHaveText('H6056');
+  await expect(w.locator('.key')).not.toHaveClass(/\bon\b/);
   await expect(w.locator('.gv-bright, .gv-sw')).toHaveCount(0);
-  await w.locator('.gv-power').click();
-  await expect(w).toHaveClass(/gv-on/);
+  await w.locator('.key').click();
+  await expect(w.locator('.key')).toHaveClass(/\bon\b/);
   expect(await page.evaluate(() => window.__goveeSent)).toEqual([['192.168.1.50', 'turn', 'on']]);
   const box = await w.boundingBox();
-  for (const el of await w.locator('.gv-power, .gv-dot, .gv-state').all()) {
+  for (const el of await w.locator('.key, .k-icon, .k-label').all()) {
     const b = await el.boundingBox();
     expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height + 1);
   }
   if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 });
+});
+
+test('with all lights chosen, one tap switches every light found', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [], display: { idleReturnSec: 0 },
+      pages: [{ id: 'g', title: 'Licht', widgets: [{ id: 'g1', type: 'govee', x: 0, y: 0, w: 1, h: 1, options: { look: 'button' } }] }] }));
+  });
+  await page.goto('/panel/');
+  await page.locator('.w-govee .key').click();
+  await expect.poll(() => page.evaluate(() => (window.__goveeSent || []).map((s) => s[0]).sort())).toEqual(['192.168.1.50', '192.168.1.66']);
 });

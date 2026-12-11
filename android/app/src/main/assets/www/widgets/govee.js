@@ -1,11 +1,11 @@
-import { h, API, PANEL_HEADERS, api, haptic, toast, t, tp, en } from '../main.js';
+import { h, API, PANEL_HEADERS, api, haptic, toast, t, tp, en, rich } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
 // ---------------------------------------------------------------- Govee lights (LAN API)
 // On / off, brightness, colour buttons and warm / cold white for Govee lights on the local network. The agent talks to the
 // lights over Govee's LAN API (GoveeLan.cs): no account and no cloud, but "LAN Control" must be on in the Govee app.
-// An empty IP option controls every light the agent found together; with an IP only that light. The "button" look shows
+// The light option is a light's device id (or, from an older layout, its IP); empty controls every light found. The "button" look shows
 // only the on / off button, for a 1x1 tile.
 
 export const GOVEE_DEFAULT_COLOURS = '#ff2a2a #ff8a00 #ffd400 #2bff6a #00b4ff #7a3cff #ff3ccf';
@@ -21,31 +21,35 @@ const hex = (rgb) => '#' + rgb.map((n) => Math.max(0, Math.min(255, n | 0)).toSt
 
 W.govee = {
   needs: ['tick'],
+  // the on / off button looks like a shortcut key (no card around it), so it sits among the keys
+  bare: (o) => o.look === 'button',
   create(box, { o }) {
     box.classList.add('w-govee');
     const buttonOnly = o.look === 'button';
     box.classList.toggle('gv-btnmode', buttonOnly); // just the on / off button, fits a 1x1 tile
-    const wantIp = String(o.ip || '').trim();
+    const want = String(o.light || o.ip || '').trim();
+    const wantIp = /^\d+\.\d+\.\d+\.\d+$/.test(want) ? want : '';
     const colours = goveeColours(o.colours);
     const whites = o.whites !== false;
     let data = null, lastKey = '', dragging = false, sendTimer = 0, holdUntil = 0;
 
     const head = h('div', 'w-title', o.title || en('Govee lights'));
-    const power = h('button', 'gv-power', h('span', 'gv-dot'), h('span', 'gv-state'));
+    const keyLabel = h('span', 'k-label', o.title || '');
+    const power = buttonOnly
+      ? h('button', 'key toggle gv-power', h('span', 'k-icon', rich('💡')), keyLabel, h('span', 'gv-state'))
+      : h('button', 'gv-power', h('span', 'gv-dot'), h('span', 'gv-state'));
     const slider = h('input', 'gv-bright');
     slider.type = 'range'; slider.min = '1'; slider.max = '100'; slider.step = '1';
     const pct = h('span', 'gv-pct');
     const row = h('div', 'gv-row', power, h('div', 'gv-slide', slider, pct));
     const swatches = h('div', 'gv-swatches');
     const msg = h('div', 'gv-msg');
-    if (buttonOnly) {
-      power.append(h('span', 'gv-label', o.title || en('Govee lights')));
-      box.append(power, msg);
-    } else box.append(head, row, swatches, msg);
+    if (buttonOnly) box.append(power);
+    else box.append(head, row, swatches, msg);
 
     const targets = () => {
       const all = (data && data.lights) || [];
-      return wantIp ? all.filter((l) => l.ip === wantIp) : all;
+      return want ? all.filter((l) => l.device === want || l.ip === want) : all;
     };
     const lead = () => targets().find((l) => l.online) || targets()[0] || null;
 
@@ -100,11 +104,17 @@ W.govee = {
       box.classList.toggle('gv-on', !!(l && l.on));
       if (!data) msg.textContent = t('w.loading');
       else if (data.error) msg.textContent = data.error;
-      else if (!found) msg.textContent = wantIp ? tp('This light does not answer: is LAN Control on in the Govee app?') : tp('No Govee light found: switch on LAN Control in the Govee app');
+      else if (!found) msg.textContent = want ? tp('This light does not answer: is LAN Control on in the Govee app?') : tp('No Govee light found: switch on LAN Control in the Govee app');
       else msg.textContent = '';
       power.querySelector('.gv-state').textContent = !l ? '—' : l.on == null ? '…' : l.on ? tp('On') : tp('Off');
       const shown = l && l.kelvin ? (l.kelvin < 4500 ? '#ffd8a0' : '#e8f0ff') : l && l.color ? hex(l.color) : '';
       power.style.setProperty('--gv', shown || 'var(--muted, #888)');
+      if (buttonOnly) {
+        power.style.setProperty('--k', shown || '#6b7280');
+        power.classList.toggle('on', !!(l && l.on));
+        if (!o.title) keyLabel.textContent = l ? (l.sku || 'Govee') : tp('Govee lights');
+        power.title = msg.textContent;
+      }
       if (!dragging && l && l.brightness != null) {
         slider.value = String(l.brightness);
         slider.style.setProperty('--p', l.brightness + '%');

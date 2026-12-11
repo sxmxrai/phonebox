@@ -97,7 +97,8 @@ W.stack = {
       itemEl.setAttribute('aria-hidden', String(i !== currentIndex));
       itemEl.inert = i !== currentIndex;
       const child = { item, inst: {}, needs: [], always: false, el: itemEl, asking: false };
-      const subBox = h('div', `w w-${item.type}${def?.bare ? ' bare' : ' card'}`);
+      const subBare = typeof def?.bare === 'function' ? def.bare(item.options || {}) : def?.bare;
+      const subBox = h('div', `w w-${item.type}${subBare ? ' bare' : ' card'}`);
       PhoneBoxAppearance.widget(subBox, ctx.appearance, ctx.w.appearance);
       itemEl.appendChild(subBox);
       wrap.appendChild(itemEl);

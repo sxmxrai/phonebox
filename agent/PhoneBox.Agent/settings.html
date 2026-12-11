@@ -2099,7 +2099,7 @@ function widgetSummary(w) {
     case 'shortcuts': return (o.ids?.length ? tcv('{n} keys', { n: o.ids.length }) : tc('all keys')) + ' · ' + tcv('{n} columns', { n: o.columns || 4 });
     case 'worldclock': return (o.zones || d.options[0]?.default || []).map((z) => z.split('=')[0]).join(' · ');
     case 'quotas': case 'codexbar': return (Array.isArray(o.providers) ? o.providers : sharedProviders()).join(' + ');
-    case 'govee': return ((w.options?.ip || '').trim() || tc('All lights')) + (w.options?.look === 'button' ? ' · ' + tc('On / off button only') : '');
+    case 'govee': return ((w.options?.light || w.options?.ip || '').trim() || tc('All lights')) + (w.options?.look === 'button' ? ' · ' + tc('On / off button only') : '');
     case 'quotabar': return `${choice('provider')} · ${choice('look')}`;
     case 'quotaring': return `${choice('provider')} · ${choice('limit').split(' (')[0]}`;
     case 'analog': return o.label || o.zone || '';
@@ -3052,6 +3052,15 @@ function optionField(w, o, onValChange) {
           }
           fill(ringOn(merged));
         }).catch(() => {});
+      }
+      // Govee: the lights the agent finds on the network, by model and address (the first scan may need a moment)
+      if (o.key === 'light' && w.type === 'govee') {
+        const load = () => fetch('/api/govee').then((r) => r.ok ? r.json() : null).then((data) => {
+          const found = (data?.lights || []).map((l) => [l.device || l.ip, `${l.sku || 'Govee'} · ${l.ip}`]);
+          fill([...(o.choices || []), ...found]);
+          return found.length;
+        }).catch(() => 0);
+        load().then((n) => { if (!n) setTimeout(load, 2000); });
       }
       return field(select);
     }
