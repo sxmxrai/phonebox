@@ -2099,7 +2099,7 @@ function widgetSummary(w) {
     case 'shortcuts': return (o.ids?.length ? tcv('{n} keys', { n: o.ids.length }) : tc('all keys')) + ' · ' + tcv('{n} columns', { n: o.columns || 4 });
     case 'worldclock': return (o.zones || d.options[0]?.default || []).map((z) => z.split('=')[0]).join(' · ');
     case 'quotas': case 'codexbar': return (Array.isArray(o.providers) ? o.providers : sharedProviders()).join(' + ');
-    case 'govee': return (w.options?.ip || '').trim() || tp('All lights');
+    case 'govee': return ((w.options?.ip || '').trim() || tc('All lights')) + (w.options?.look === 'button' ? ' · ' + tc('On / off button only') : '');
     case 'quotabar': return `${choice('provider')} · ${choice('look')}`;
     case 'quotaring': return `${choice('provider')} · ${choice('limit').split(' (')[0]}`;
     case 'analog': return o.label || o.zone || '';

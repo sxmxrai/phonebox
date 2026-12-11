@@ -3073,3 +3073,10 @@ body.e-ink .quota-alert { background: #fff; color: #000; border: 3px solid #000;
 .gv-msg { font-size: .85em; opacity: .7; }
 .gv-msg:empty { display: none; }
 .w-govee.gv-none .gv-swatches, .w-govee.gv-none .gv-slide { opacity: .4; pointer-events: none; }
+.w-govee.gv-btnmode { padding: 6px; gap: 0; }
+.gv-btnmode .gv-power { flex: 1; min-height: 0; flex-direction: column; justify-content: center; gap: 6px; padding: 6px; }
+.gv-btnmode .gv-dot { width: 38%; height: auto; aspect-ratio: 1; max-width: 56px; }
+.gv-btnmode .gv-state { font-size: .95em; }
+.gv-btnmode .gv-label { font-size: .7em; font-weight: 500; opacity: .7; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-btnmode .gv-msg { display: none; }
+.w-govee.gv-btnmode.gv-none .gv-power { opacity: .5; }

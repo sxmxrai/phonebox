@@ -40,3 +40,25 @@ test('the Govee widget says how to switch on LAN Control when its light does not
   await expect(page.locator('.w-govee .gv-msg')).toContainText('LAN Control');
   await expect(page.locator('.w-govee')).toHaveClass(/gv-none/);
 });
+
+test('the 1x1 button look only switches the light on and off', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [], display: { idleReturnSec: 0 },
+      pages: [{ id: 'g', title: 'Licht', widgets: [{ id: 'g1', type: 'govee', x: 0, y: 0, w: 1, h: 1, options: { look: 'button' } }] }] }));
+  });
+  await page.goto('/panel/');
+  const w = page.locator('.w-govee.gv-btnmode');
+  await expect(w.locator('.gv-state')).toHaveText('Off');
+  await expect(w.locator('.gv-bright, .gv-sw')).toHaveCount(0);
+  await w.locator('.gv-power').click();
+  await expect(w).toHaveClass(/gv-on/);
+  expect(await page.evaluate(() => window.__goveeSent)).toEqual([['192.168.1.50', 'turn', 'on']]);
+  const box = await w.boundingBox();
+  for (const el of await w.locator('.gv-power, .gv-dot, .gv-state').all()) {
+    const b = await el.boundingBox();
+    expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height + 1);
+  }
+  if (process.env.SHOT2) await page.screenshot({ path: process.env.SHOT2 });
+});

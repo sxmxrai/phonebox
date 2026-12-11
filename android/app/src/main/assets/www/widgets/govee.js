@@ -5,7 +5,8 @@ import { every } from './helpers.js';
 // ---------------------------------------------------------------- Govee lights (LAN API)
 // On / off, brightness, colour buttons and warm / cold white for Govee lights on the local network. The agent talks to the
 // lights over Govee's LAN API (GoveeLan.cs): no account and no cloud, but "LAN Control" must be on in the Govee app.
-// An empty IP option controls every light the agent found together; with an IP only that light.
+// An empty IP option controls every light the agent found together; with an IP only that light. The "button" look shows
+// only the on / off button, for a 1x1 tile.
 
 export const GOVEE_DEFAULT_COLOURS = '#ff2a2a #ff8a00 #ffd400 #2bff6a #00b4ff #7a3cff #ff3ccf';
 const WARM = 2700, COLD = 6500;
@@ -22,6 +23,8 @@ W.govee = {
   needs: ['tick'],
   create(box, { o }) {
     box.classList.add('w-govee');
+    const buttonOnly = o.look === 'button';
+    box.classList.toggle('gv-btnmode', buttonOnly); // just the on / off button, fits a 1x1 tile
     const wantIp = String(o.ip || '').trim();
     const colours = goveeColours(o.colours);
     const whites = o.whites !== false;
@@ -35,7 +38,10 @@ W.govee = {
     const row = h('div', 'gv-row', power, h('div', 'gv-slide', slider, pct));
     const swatches = h('div', 'gv-swatches');
     const msg = h('div', 'gv-msg');
-    box.append(head, row, swatches, msg);
+    if (buttonOnly) {
+      power.append(h('span', 'gv-label', o.title || en('Govee lights')));
+      box.append(power, msg);
+    } else box.append(head, row, swatches, msg);
 
     const targets = () => {
       const all = (data && data.lights) || [];
