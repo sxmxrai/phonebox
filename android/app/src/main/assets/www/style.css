@@ -3017,15 +3017,41 @@ body.e-ink :is(.w-onair.on .oa-sign, .dc-mic.on) {
 }
 body.e-ink .quota-alert { background: #fff; color: #000; border: 3px solid #000; box-shadow: none; animation: none; }
 
-/* Quota bar: one provider's limits in a single row */
-.w-quotabar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; }
+/* Quota bar: one provider's limits in a single row; a tall tile stacks them with upright bars */
+.w-quotabar { padding: 4px 8px; }
 .w-quotabar.hot { box-shadow: inset 0 0 0 2px var(--err); }
+.qb { display: flex; align-items: center; gap: 6px; width: 100%; height: 100%; }
 .qb-logo { flex: none; font-size: 16px; color: var(--q); }
-.qb-bars { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; }
-.qb-row { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 1.1; }
-.qb-l { flex: none; width: 1.8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.qb-track { flex: 1; min-width: 16px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
-.qb-track i { display: block; height: 100%; background: var(--qc, var(--q)); transition: width .6s ease, background-color .6s ease; }
+.qb-items { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; height: 100%; }
+.qb-item { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 1.1; min-width: 0; }
+.qb-l { flex: none; width: 1.8em; overflow: hidden; white-space: nowrap; color: var(--muted); }
+.qb-track { flex: 1; min-width: 16px; height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; display: flex; }
+.qb-track i { display: block; width: var(--v); height: 100%; background: var(--qc, var(--q)); transition: width .6s ease, height .6s ease, background-color .6s ease; }
 .qb-p { flex: none; width: 2.4em; text-align: end; font-variant-numeric: tabular-nums; color: var(--qc, var(--text)); }
-.qb-reset { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+.qb-reset { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
 .qb-wait { font-size: 12px; color: var(--muted); }
+/* rings: side by side, each as tall as the tile allows */
+.qb-rings .qb-items { flex-direction: row; gap: 6px; }
+.qb-rings .qb-item { flex: 1; flex-direction: column-reverse; justify-content: center; gap: 1px; height: 100%; }
+.qb-rings .qb-l { width: auto; text-align: center; font-size: 10px; }
+.qb-dial { flex: 1; width: 100%; min-height: 0; }
+.qb-dial .q-pct { font-size: max(9px, calc(min(100cqw, 100cqh) * .3)); }
+.qb-dial .fg, .qb-dial .bg { stroke-width: 11; }
+.qb-dial .q-pct small { display: none; }
+@container (max-width: 140px) and (orientation: landscape) { .qb-logo { display: none; } }
+@container (orientation: portrait) {
+  .qb { flex-direction: column; justify-content: space-between; padding: 4px 0; }
+  .qb-items { flex-direction: row; justify-content: center; gap: 10px; width: 100%; min-height: 0; flex: 1; }
+  .qb-item { flex-direction: column-reverse; justify-content: flex-start; height: 100%; gap: 3px; }
+  .qb-l { width: auto; text-align: center; }
+  .qb-p { width: auto; text-align: center; }
+  .qb-track { flex: 1; width: 8px; min-width: 8px; height: auto; flex-direction: column-reverse; }
+  .qb-track i { width: 100%; height: var(--v); }
+  .qb-item { font-size: 10px; }
+  .qb-rings .qb-items { flex-direction: column; gap: 2px; }
+  .qb-rings .qb-item { width: 100%; height: auto; flex: 1 1 0; min-height: 0; }
+}
+@container (orientation: portrait) and (max-height: 150px) {
+  .qb-logo { display: none; }
+  .qb { padding: 0; gap: 3px; }
+}

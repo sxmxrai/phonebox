@@ -22,13 +22,13 @@ test('the quota bar shows both Claude limits in one row and turns red at 90%', a
     emit('quotas');
   });
   const bar = page.locator('.w-quotabar');
-  await expect(bar.locator('.qb-row')).toHaveCount(2);
+  await expect(bar.locator('.qb-item')).toHaveCount(2);
   await expect(bar.locator('.qb-p').first()).toHaveText('93%');
   await expect(bar.locator('.qb-l').first()).toHaveText('5h');
   await expect(bar.locator('.qb-reset')).toContainText('1:20');
   await expect(bar).toHaveClass(/hot/);
   const box = await bar.boundingBox();
-  for (const el of await bar.locator('.qb-row, .qb-reset, .qb-logo').all()) {
+  for (const el of await bar.locator('.qb-item, .qb-reset, .qb-logo').all()) {
     const b = await el.boundingBox();
     expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width + 1);
     expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height + 1);
