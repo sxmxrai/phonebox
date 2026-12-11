@@ -1,4 +1,4 @@
-import { $, API, D, LEVEL_COLOR, sourceOf, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setRing, setArtColor, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, gotoPageRef, tapPlayPause, endPlayHold, seekMedia } from '../main.js';
+import { $, API, D, LEVEL_COLOR, loadColor, QUOTA_WARN, sourceOf, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setRing, setArtColor, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, gotoPageRef, tapPlayPause, endPlayHold, seekMedia } from '../main.js';
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState } from './controls.js';
@@ -605,11 +605,16 @@ W.stat = {
         lbl.textContent = withComputer(label, src);
         sub.replaceChildren(h('bdi', null, m.sub?.(s) || ' '));
         const hh = src.hist;
-        chart(canvas, [{ data: hh[m.hist || o.metric] || hh.cpu, color: c, max: Math.max(floor, m.max(s, hh)) }], { frame: src.frame });
+        // CPU and GPU take the colour of their load: green, through yellow, to red
+        const lc = byLoad(o.metric) ? loadColor(m.val(s), c) : c;
+        box.style.setProperty('--c', lc);
+        chart(canvas, [{ data: hh[m.hist || o.metric] || hh.cpu, color: lc, max: Math.max(floor, m.max(s, hh)) }], { frame: src.frame });
       },
     };
   },
 };
+
+const byLoad = (metric) => metric === 'cpu' || metric === 'gpu';
 
 W.gauge = {
   needs: ['state'],
@@ -634,7 +639,7 @@ W.gauge = {
         glabel.textContent = withComputer(tp(m.label), src);
         const raw = m.pct ? m.pct(s) : m.val(s);
         const p = raw == null ? 0 : (raw / (m.pct ? 100 : m.max(s, src.hist))) * 100;
-        const warn = m.hot ? (raw > m.hot[1] ? 'var(--err)' : raw > m.hot[0] ? 'var(--warn)' : '') : (p >= 95 ? 'var(--err)' : p >= 85 ? 'var(--warn)' : '');
+        const warn = byLoad(o.metric) ? loadColor(p, '') : m.hot ? (raw > m.hot[1] ? 'var(--err)' : raw > m.hot[0] ? 'var(--warn)' : '') : (p >= 95 ? 'var(--err)' : p >= 85 ? 'var(--warn)' : '');
         dial.style.setProperty('--qc', warn || 'var(--q)');
         // the ring is touched only when it changes: a state frame arrives every second, and most leave it as it was;
         // setRing moves the arc in place, so it glides to the new value instead of jumping
@@ -926,7 +931,7 @@ W.quotas = {
         for (const l of p.limits) {
           const pace = paceInfo(l);
           const dial = h('div', 'q-dial');
-          if (l.percent >= 95 || l.severity === 'critical') dial.style.setProperty('--qc', 'var(--err)');
+          if (l.percent >= QUOTA_WARN || l.severity === 'critical') dial.style.setProperty('--qc', 'var(--err)');
           else if (l.percent >= 80 || l.severity === 'warning') dial.style.setProperty('--qc', 'var(--warn)');
           dial.innerHTML = ringSvg(l.percent, pace?.elapsed); // numbers only
           dial.appendChild(h('div', 'q-pct', String(Math.round(l.percent)), h('small', null, '%')));

@@ -657,6 +657,18 @@ export const r1 = (v) => (v == null ? '—' : (Math.round(v * 10) / 10).toString
 export const swapGb = (v) => (v == null ? '—' : v < 1 ? (Math.round(v * 100) / 100).toString() : r1(v));
 export const fmtMem = (mb) => (mb >= 1024 ? (mb / 1024).toFixed(1) + ' ' + tp('GB') : Math.round(mb) + ' ' + tp('MB'));
 export const cssVar = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
+/**
+ * The colour of a load: green while there is room, through yellow, to red near the top (CPU and GPU tiles, gauges).
+ * Blends the theme's own --ok, --warn and --err, so the white theme gets its darker shades. A colour that is not
+ * #rrggbb (a theme that sets something else) falls back to the metric's own colour.
+ */
+const hexRgb = (c) => (/^#[0-9a-f]{6}$/i.test(c) ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : null);
+export function loadColor(pct, fallback) {
+  const ok = hexRgb(cssVar('--ok')), warn = hexRgb(cssVar('--warn')), err = hexRgb(cssVar('--err'));
+  if (!ok || !warn || !err || !Number.isFinite(pct)) return fallback;
+  const [a, b, k] = pct < 50 ? [ok, ok, 0] : pct < 80 ? [ok, warn, (pct - 50) / 30] : [warn, err, Math.min(1, (pct - 80) / 20)];
+  return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * k).toString(16).padStart(2, '0')).join('');
+}
 export const color = (c) => (c && c.startsWith('--') ? cssVar(c) : c);
 
 export let toastTimer = 0;
@@ -4516,7 +4528,41 @@ export async function loadCalendar() {
 }
 
 export async function loadQuotas() {
-  try { D.quotas = await api('/quotas'); emit('quotas'); } catch (_) {}
+  try { D.quotas = await api('/quotas'); emit('quotas'); quotaAlert(); } catch (_) {}
+}
+
+/**
+ * At 90% of a Claude limit, a banner comes up once over the whole panel: how far it is, and when it resets. A tap
+ * puts it away; the same limit warns again only after its reset (the dismissal is keyed to the reset time).
+ */
+export const QUOTA_WARN = 90;
+function quotaAlert() {
+  if (PREVIEW) return;
+  const seen = store.get('quotaAlertSeen', {});
+  for (const p of quotaProviders()) {
+    if (!String(p.id).startsWith('claude')) continue;
+    for (const l of p.limits || []) {
+      if (!(l.percent >= QUOTA_WARN)) continue;
+      const key = `${p.id}|${l.label}`;
+      const when = String(l.resetsAt || l.resetDescription || '');
+      if (seen[key] === when || document.getElementById('quota-alert')) continue;
+      const close = () => {
+        seen[key] = when;
+        store.set('quotaAlertSeen', seen);
+        box.remove();
+      };
+      const reset = l.resetsAt ? fmtReset(l.resetsAt) : quotaText(l.resetDescription) || '';
+      const box = h('div', 'quota-alert',
+        h('b', null, `${p.name} · ${quotaText(l.label)}: ${Math.round(l.percent)}%`),
+        reset ? h('span', null, 'Zurückgesetzt ' + reset) : null,
+        h('small', null, 'Antippen zum Schließen'));
+      box.id = 'quota-alert';
+      box.onclick = () => { haptic(); close(); };
+      document.body.append(box);
+      buzz('0,120,100,120');
+      return;
+    }
+  }
 }
 
 let llamaSwapEpoch = 0;
