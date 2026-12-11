@@ -1571,6 +1571,18 @@ class MainActivity : Activity(), SensorEventListener {
         fun launchApp(key: String, pkg: String): Boolean = ok(key) && livePhoneApps()?.launch(pkg) == true
 
         /**
+         * The Moonlight widget: streams computer [pc] (its name in Moonlight; empty opens Moonlight's list) and app [app]
+         * ("Desktop"; empty shows the app list). "ok", "missing" (store page opened) or "error"; see [Moonlight].
+         */
+        @JavascriptInterface
+        fun openMoonlight(key: String, pc: String, app: String): String =
+            if (ok(key)) Moonlight.open(applicationContext, pc, app) else "error"
+
+        /** True when Moonlight is installed on this device. */
+        @JavascriptInterface
+        fun hasMoonlight(key: String): Boolean = ok(key) && Moonlight.installed(applicationContext) != null
+
+        /**
          * The status line's update notice on a phone not on USB (#1274): gets the newer app from the agent and hands it
          * to Android's installer, which asks the user. Takes nothing from the page; states arrive through
          * window.onAppUpdate(state), see [AppUpdate]. Bridge calls arrive on a WebView thread, so the updater is made and
