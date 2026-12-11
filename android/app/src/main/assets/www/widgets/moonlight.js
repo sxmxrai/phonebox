@@ -16,6 +16,7 @@ export function moonlightTarget(option, pcs) {
 }
 
 W.moonlight = {
+  needs: ['tick'],
   create(box, { o }) {
     box.classList.add('w-moonlight');
     const app = o.app == null ? 'Desktop' : String(o.app).trim();
