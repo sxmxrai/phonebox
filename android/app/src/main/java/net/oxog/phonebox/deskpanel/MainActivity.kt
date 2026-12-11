@@ -753,8 +753,14 @@ class MainActivity : Activity(), SensorEventListener {
         val path = req.url.encodedPath!!.removePrefix("/agent")
         val query = req.url.encodedQuery?.let { "?$it" } ?: ""
         val wait = req.requestHeaders.entries.firstOrNull { it.key.equals(TIMEOUT_HEADER, ignoreCase = true) }?.value
-        val r = link.request(req.method, path + query, AgentLink.panelReadTimeout(wait, path + query))
-        if (r.code < 400) markHostAnswer()
+        // /agent/pc/<computer>/api/state: the state of another paired computer, for widgets that show that one's
+        // values. Only that read-only GET; everything else goes to the computer the panel is connected to.
+        val other = OTHER_PC.matchEntire(path)
+        val r = if (other != null) {
+            if (req.method != "GET") return FORBIDDEN()
+            link.requestFrom(android.net.Uri.decode(other.groupValues[1]), "/api/state", AgentLink.panelReadTimeout(wait, "/api/state"))
+        } else link.request(req.method, path + query, AgentLink.panelReadTimeout(wait, path + query))
+        if (other == null && r.code < 400) markHostAnswer()
         val ct = r.contentType ?: "application/octet-stream"
         val mime = ct.substringBefore(';').trim()
         val charset = if (ct.contains("charset=")) ct.substringAfter("charset=").trim() else null
@@ -1602,6 +1608,7 @@ class MainActivity : Activity(), SensorEventListener {
         private val NO_STORE = mapOf("Cache-Control" to "no-store")
         private const val PANEL_HEADER = "X-PhoneBox-Panel"
         private const val TIMEOUT_HEADER = "X-PhoneBox-Timeout"
+        private val OTHER_PC = Regex("^/pc/([^/]{1,200})/api/state$")
         /** Per process, so a recreated activity neither logs the same marks again nor eats the saved count (#1035). */
         private val fdWatch = FdCensus.Watch.forSdk(Build.VERSION.SDK_INT)
         private val lastRunLogged = java.util.concurrent.atomic.AtomicBoolean(false)
