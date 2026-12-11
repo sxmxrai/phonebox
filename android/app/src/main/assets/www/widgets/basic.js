@@ -1,4 +1,4 @@
-import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setRing, setArtColor, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, gotoPageRef, tapPlayPause, endPlayHold, seekMedia } from '../main.js';
+import { $, API, D, LEVEL_COLOR, sourceOf, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setRing, setArtColor, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, gotoPageRef, tapPlayPause, endPlayHold, seekMedia } from '../main.js';
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState } from './controls.js';
@@ -565,6 +565,17 @@ function networkScaleFloor(kilobytesPerSec) {
   return Number.isFinite(bps) && bps > 0 ? bps : 0;
 }
 
+/** A widget's label, with the computer's name when it shows another computer than the connected one. */
+function withComputer(label, src) {
+  return src.name ? `${label} · ${src.name}` : label;
+}
+/** Another computer's widget while that computer does not answer: dashes, and its name with "not reachable". */
+function showAway(src, values, sub, labelEl, label) {
+  values.forEach((e, i) => { e.textContent = i === 0 ? '—' : ''; });
+  if (sub) sub.replaceChildren(h('bdi', null, tpv('{name} not reachable', { name: src.name })));
+  if (labelEl) labelEl.textContent = withComputer(label, src);
+}
+
 W.stat = {
   needs: ['state'],
   create(box, { o }) {
@@ -578,19 +589,23 @@ W.stat = {
     const lbl = h('div', 't-label', tp(m.label));
     const val = h('b', null, '—'), unit = h('small'), sub = h('div', 't-sub', ' ');
     box.append(canvas, lbl, h('div', 't-val', val, unit), sub);
-    if (o.metric === 'cpu') bindCpuDetails(box);
-    else if (ram) bindProcessLink(box, 'mem');
+    // the details and the process list are the connected computer's: not for a tile of another computer
+    const other = !!sourceOf(o).name;
+    if (!other && o.metric === 'cpu') bindCpuDetails(box);
+    else if (!other && ram) bindProcessLink(box, 'mem');
     return {
       update() {
-        const s = D.state;
-        if (!s) return;
+        const src = sourceOf(o), s = src.s;
+        if (!s) { if (src.name) showAway(src, [val, unit], sub, lbl, tp(m.label)); return; }
         const load = m.pct?.(s);
         const [v, u] = ram ? [load == null ? '—' : String(Math.round(load)), tp('%')] : metricText(m, s);
         val.textContent = v;
         unit.textContent = u;
-        if (o.metric === 'swap') lbl.textContent = load == null ? tp(m.label) : `${tp(m.label)} (${Math.round(load)}%)`;
+        const label = o.metric === 'swap' && load != null ? `${tp(m.label)} (${Math.round(load)}%)` : tp(m.label);
+        lbl.textContent = withComputer(label, src);
         sub.replaceChildren(h('bdi', null, m.sub?.(s) || ' '));
-        chart(canvas, [{ data: hist[m.hist || o.metric] || hist.cpu, color: c, max: Math.max(floor, m.max(s)) }]);
+        const hh = src.hist;
+        chart(canvas, [{ data: hh[m.hist || o.metric] || hh.cpu, color: c, max: Math.max(floor, m.max(s, hh)) }], { frame: src.frame });
       },
     };
   },
@@ -604,15 +619,21 @@ W.gauge = {
     const dial = h('div', 'g-dial'), pct = h('div', 'g-val'), sub = h('div', 'g-sub');
     box.append(dial, h('div', 'g-label', tp(m.label)), sub);
     dial.append(pct);
-    if (o.metric === 'cpu') bindCpuDetails(box);
-    else if (o.metric === 'ram') bindProcessLink(box, 'mem');
+    const other = !!sourceOf(o).name;
+    if (!other && o.metric === 'cpu') bindCpuDetails(box);
+    else if (!other && o.metric === 'ram') bindProcessLink(box, 'mem');
+    const glabel = box.querySelector('.g-label');
     let ring = '';
     return {
       update() {
-        const s = D.state;
-        if (!s) return;
+        const src = sourceOf(o), s = src.s;
+        if (!s) {
+          if (src.name) { showAway(src, [pct], sub, glabel, tp(m.label)); if (ring) { setRing(dial, 0); ring = ''; } }
+          return;
+        }
+        glabel.textContent = withComputer(tp(m.label), src);
         const raw = m.pct ? m.pct(s) : m.val(s);
-        const p = raw == null ? 0 : (raw / (m.pct ? 100 : m.max(s))) * 100;
+        const p = raw == null ? 0 : (raw / (m.pct ? 100 : m.max(s, src.hist))) * 100;
         const warn = m.hot ? (raw > m.hot[1] ? 'var(--err)' : raw > m.hot[0] ? 'var(--warn)' : '') : (p >= 95 ? 'var(--err)' : p >= 85 ? 'var(--warn)' : '');
         dial.style.setProperty('--qc', warn || 'var(--q)');
         // the ring is touched only when it changes: a state frame arrives every second, and most leave it as it was;
@@ -653,12 +674,15 @@ W.chart = {
       note.title = message;
       box.append(note);
     }
-    if (keys.includes('cpu')) bindCpuDetails(box);
-    else if (keys.includes('ram')) bindProcessLink(box, 'mem');
+    const other = !!sourceOf(o).name;
+    if (!other && keys.includes('cpu')) bindCpuDetails(box);
+    else if (!other && keys.includes('ram')) bindProcessLink(box, 'mem');
+    const slabel = head.firstChild;
     return {
       update() {
-        const s = D.state;
-        if (!s) return;
+        const src = sourceOf(o), s = src.s;
+        if (!s) { if (src.name) { showAway(src, [], null, slabel, label); main.replaceChildren(h('b', null, '—')); head.lastChild.textContent = tpv('{name} not reachable', { name: src.name }); } return; }
+        slabel.textContent = withComputer(label, src);
         if (single) {
           const [v, u] = metricText(single, s);
           main.replaceChildren(h('b', null, v), h('small', null, u), h('span', 'chips', single.sub?.(s) ? h('span', 'chip', h('bdi', null, single.sub(s))) : ''));
@@ -690,10 +714,11 @@ W.chart = {
           }));
           head.lastChild.textContent = isNet && s.ping ? tpv('Ping {ms} · loss {loss}%', { ms: s.ping.ms != null ? Math.round(s.ping.ms) + ' ' + tp('ms') : '—', loss: s.ping.lossPct }) : '';
         }
+        const hh = src.hist;
         chart(canvas, keys.map((k) => {
           const m = METRICS[k];
-          return { data: hist[m.hist || k], color: color(m.color), max: Math.max(m.rate ? floor : 0, m.max(s)) };
-        }), { grid: true });
+          return { data: hh[m.hist || k], color: color(m.color), max: Math.max(m.rate ? floor : 0, m.max(s, hh)) };
+        }), { grid: true, frame: src.frame });
       },
     };
   },
@@ -701,7 +726,7 @@ W.chart = {
 
 W.meters = {
   needs: ['state'],
-  create(box) {
+  create(box, { o } = {}) {
     box.style.setProperty('--c', cssVar('--ram'));
     const up = h('span', 's-name');
     const gpuPicker = h('select', 'meters-gpu-picker');
@@ -710,15 +735,16 @@ W.meters = {
     gpuPicker.addEventListener('click', (event) => event.stopPropagation());
     gpuPicker.addEventListener('change', (event) => {
       event.stopPropagation();
-      const gpu = gpusOf(D.state)[Number(gpuPicker.value)];
+      const gpu = gpusOf(sourceOf(o).s)[Number(gpuPicker.value)];
       if (gpu) store.set('meters-gpu', gpu.name);
-      render(D.state?.pc);
+      render(sourceOf(o).s?.pc);
     });
     const list = h('div', 'meters');
-    const head = h('div', 's-head', h('span', 's-label', t('w.memory')), up);
+    const mlabel = h('span', 's-label', t('w.memory'));
+    const head = h('div', 's-head', mlabel, up);
     head.append(gpuPicker);
     box.append(head, list);
-    bindProcessLink(box, 'mem');
+    if (!sourceOf(o).name) bindProcessLink(box, 'mem');
     const meter = (name, txt, pct, c) => {
       const e = h('div', 'meter', h('div', 'm-row', h('span', null, name), h('span', null, txt)), h('div', 'track', h('i')));
       e.querySelector('i').style.width = Math.min(100, pct) + '%';
@@ -731,7 +757,7 @@ W.meters = {
         up.textContent = tp('Up ') + (d ? t('time.dH', { d, h: hr }) : hr ? t('time.hMin', { h: hr, m }) : t('time.min', { m }));
         const rows = [meter(tp('RAM'), `${r1(pc.ramUsedGb)} / ${Math.round(pc.ramTotalGb)} ${tp('GB')}`, (pc.ramUsedGb / pc.ramTotalGb) * 100)];
         if (pc.swapTotalGb) rows.push(meter(tp('SWAP'), `${swapGb(pc.swapUsedGb)} / ${swapGb(pc.swapTotalGb)} ${tp('GB')}`, (pc.swapUsedGb / pc.swapTotalGb) * 100, cssVar('--swap')));
-        const gpus = gpusOf(D.state);
+        const gpus = gpusOf({ pc });
         const storedName = store.get('meters-gpu', null);
         let selectedIndex = gpus.findIndex((gpu) => gpu.name === storedName);
         if (selectedIndex < 0) selectedIndex = Math.max(0, gpus.findIndex((gpu) => /P2200/i.test(gpu.name)));
@@ -759,7 +785,10 @@ W.meters = {
     };
     return {
       update() {
-        render(D.state?.pc);
+        const src = sourceOf(o);
+        mlabel.textContent = withComputer(t('w.memory'), src);
+        if (!src.s && src.name) { up.textContent = tpv('{name} not reachable', { name: src.name }); list.replaceChildren(); return; }
+        render(src.s?.pc);
       },
     };
   },

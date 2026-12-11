@@ -1576,6 +1576,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 <script src="../panel/locale-zz-tab-camera.js"></script>
 <script src="../panel/locale-zz-phone-access.js"></script>
 <script src="../panel/locale-zz-lan-extra-hosts.js"></script>
+<script src="../panel/locale-zz-multi-pc.js"></script>
 <script src="../panel/locale-zz-stack-attention.js"></script>
 <script src="../panel/locale-zz-high-risk-tap.js"></script>
 <script src="../panel/locale-zz-media-artwork.js"></script>
@@ -3133,6 +3134,32 @@ function optionField(w, o, onValChange) {
       };
       load();
       return field(h('div', { class: 'row', style: { gap: '8px' } }, select, h('button', { class: 'btn sm', onclick: load }, t('s.js.refresh'))));
+    }
+    case 'computer': {
+      // Which computer's values a computer widget shows: empty = the one the phone is connected to; a name = that
+      // computer (paired with the phone, reached over Wi-Fi when it is not the connected one). The list: this computer
+      // and the ones the phones report being paired with; "Other name…" takes any name.
+      const OTHER = '\u0000other';
+      const cur = () => (typeof optVal(w, o) === 'string' ? optVal(w, o) : '');
+      const custom = h('input', { type: 'text', value: cur(), placeholder: tc('Computer name'), spellcheck: 'false', style: { marginTop: '6px' },
+        oninput: (e) => set(o.key, e.target.value.trim()) });
+      const select = h('select', { onchange: (e) => {
+        custom.hidden = e.target.value !== OTHER;
+        if (e.target.value !== OTHER) set(o.key, e.target.value);
+        else custom.focus();
+      } });
+      const fill = (self, paired) => {
+        const names = [...new Set([self, ...paired].filter(Boolean))];
+        const value = cur();
+        const known = !value || names.some((n) => n.toLowerCase() === value.toLowerCase());
+        select.replaceChildren(h('option', { value: '' }, tc('The computer the phone is connected to')),
+          ...names.map((n) => h('option', { value: n, selected: n.toLowerCase() === value.toLowerCase() }, n === self ? tcv('{name} (this computer)', { name: n }) : n)),
+          h('option', { value: OTHER, selected: !known }, tc('Other name…')));
+        custom.hidden = known;
+      };
+      fill('', []);
+      fetch('/api/computers').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d) fill(d.self || '', Array.isArray(d.paired) ? d.paired : []); }).catch(() => {});
+      return field(select, custom, h('span', { class: 'hint' }, tc('Pick a computer by name to keep the widget on it when the phone moves to another computer. Another computer must be paired with the phone over Wi-Fi.')));
     }
     case 'device-list': {
       // The audio devices of the option's direction (o.group): the ticked ones are the only ones the widget shows,

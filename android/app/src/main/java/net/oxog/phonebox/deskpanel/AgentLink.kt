@@ -335,6 +335,7 @@ class AgentLink(private val context: Context) {
     @Volatile private var lastPair = 0L
     @Volatile private var preferredHost = 0
     @Volatile private var factory: Pair<String, SSLSocketFactory>? = null
+    private val otherFactories = java.util.concurrent.ConcurrentHashMap<String, SSLSocketFactory>()
     @Volatile private var usbFactory: Pair<String, SSLSocketFactory>? = null // its own: the USB agent's pin may differ from the Wi-Fi PC's
 
     /** An open stream: its [route], the [reply] and which computer answered ([computer]: the certificate it was pinned to). */
@@ -378,6 +379,21 @@ class AgentLink(private val context: Context) {
      */
     fun request(method: String, pathAndQuery: String, readTimeoutMs: Int = REQUEST_READ_TIMEOUT): Reply =
         request(method, pathAndQuery, null, null, readTimeoutMs)
+
+    /**
+     * Reads [pathAndQuery] (a GET) from one particular paired computer, named by its name (as the agent reports it,
+     * case ignored) or its id, whichever computer the panel itself is connected to. For widgets that show the values of
+     * another computer on the same panel: the plugged-in computer is reached over USB, every other one over Wi-Fi.
+     */
+    fun requestFrom(computer: String, pathAndQuery: String, readTimeoutMs: Int = REQUEST_READ_TIMEOUT): Reply {
+        val list = pcs
+        val pc = list.firstOrNull { it.id == computer } ?: list.firstOrNull { it.name.equals(computer, ignoreCase = true) }
+            ?: return Reply(404, "application/json", ByteArrayInputStream("""{"error":"not paired"}""".toByteArray()))
+        if (UsbKey.pin(context) == pc.id)
+            usb("GET", pathAndQuery, usbReadTimeout(readTimeoutMs), null, null, pin = pc.id)?.let { return it }
+        return wifi("GET", pathAndQuery, readTimeoutMs, null, null, target = pc)
+            ?: Reply(503, "application/json", ByteArrayInputStream("""{"error":"offline"}""".toByteArray()))
+    }
 
     /** A notification batch and its config check must address the same paired computer. */
     internal class NotificationTarget(val paired: Pc?, val usbPin: String?) {
@@ -577,7 +593,10 @@ class AgentLink(private val context: Context) {
             return null
         }
         // Reuse one socket factory per pinned certificate so HTTPS connections are kept alive between requests.
-        val f = factory?.takeIf { it.first == pin }?.second ?: pinnedFactory(pin).also { factory = pin to it }
+        // another computer than the active one (a widget showing a second computer) keeps its own, so the two don't
+        // replace each other's factory on every request
+        val f = if (target != null && target.id != activePc()?.id) otherFactories.getOrPut(pin) { pinnedFactory(pin) }
+            else factory?.takeIf { it.first == pin }?.second ?: pinnedFactory(pin).also { factory = pin to it }
         // Start with the address that worked last time.
         // (preferredHost indexes the active computer's addresses, so another computer neither uses nor sets it)
         val order = hosts.indices.sortedBy { if (target == null && it == preferredHost) -1 else it }

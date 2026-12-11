@@ -168,8 +168,31 @@ export let pushVersion = null;
 export const D = { state: null, quotas: null, llamaswap: null, work: null, procs: null, push: {}, weather: null, calendar: null, notes: store.get('notes', []) };
 
 export const HIST = 90;
-export const hist = { cpu: [], gpu: [], ram: [], swap: [], vram: [], down: [], up: [], ping: [], gputemp: [], cputemp: [], hotspot: [], gpupower: [], gpuclock: [], cpupower: [] };
-export const pushHist = (k, v) => { const a = hist[k]; a.push(v ?? 0); if (a.length > HIST) a.shift(); };
+const newHist = () => ({ cpu: [], gpu: [], ram: [], swap: [], vram: [], down: [], up: [], ping: [], gputemp: [], cputemp: [], hotspot: [], gpupower: [], gpuclock: [], cpupower: [] });
+export const hist = newHist();
+const pushInto = (hh, k, v) => { const a = hh[k]; a.push(v ?? 0); if (a.length > HIST) a.shift(); };
+export const pushHist = (k, v) => pushInto(hist, k, v);
+/** One sample of state [s] into the history [hh] (the panel's own, or another computer's, see below). */
+function pushSample(hh, s) {
+  const pc = s.pc;
+  pushInto(hh, 'cpu', pc.cpu);
+  pushInto(hh, 'gpu', pc.gpu?.util);
+  pushInto(hh, 'ram', pc.ramUsedGb);
+  // no swap, or an agent that doesn't measure it (Windows): no samples rather than a measured 0, so a chart shows
+  // nothing for it instead of a flat line at zero
+  if (pc.swapTotalGb != null) pushInto(hh, 'swap', pc.swapUsedGb); else hh.swap.length = 0;
+  const mem = gpuMem(pc.gpu);
+  pushInto(hh, 'vram', mem ? (mem.used / mem.total) * 100 : 0);
+  pushInto(hh, 'down', pc.netDownBps);
+  pushInto(hh, 'up', pc.netUpBps);
+  pushInto(hh, 'ping', s.ping?.ms);
+  pushInto(hh, 'gputemp', pc.gpu?.temp);
+  pushInto(hh, 'cputemp', pc.cpuTemp);
+  pushInto(hh, 'hotspot', pc.gpu?.hotSpot);
+  pushInto(hh, 'gpupower', pc.gpu?.power ?? pc.gpu?.powerPct);
+  pushInto(hh, 'gpuclock', pc.gpu?.clock);
+  pushInto(hh, 'cpupower', pc.cpuPower);
+}
 // the agent numbers its samples (pc.seq); a state sent again for a media or volume change carries the same one and
 // adds no point, so the charts move once per sample. Agents before seq send none: every state adds a point, as before
 let histSeq = null;
@@ -197,7 +220,7 @@ export async function safeFetch(url, opts = {}) {
   }
 }
 
-export async function api(path, method = 'GET', timeout = 2500) {
+export async function api(path, method = 'GET', timeout = 2500, base = API) {
   const ctl = new AbortController();
   // The deadline rejects the caller itself instead of only aborting the request. Aborting is not enough: a body
   // that started arriving can leave the read pending after the signal fires, and a caller waiting on it never
@@ -212,7 +235,7 @@ export async function api(path, method = 'GET', timeout = 2500) {
   try {
     const work = (async () => {
       // the app's bridge waits as long as this call does (X-PhoneBox-Timeout), not its own 4 s (#720)
-      const r = await fetch(API + path, { method, signal: ctl.signal, cache: 'no-store', headers: { ...PANEL_HEADERS, 'X-PhoneBox-Timeout': String(timeout) } });
+      const r = await fetch(base + path, { method, signal: ctl.signal, cache: 'no-store', headers: { ...PANEL_HEADERS, 'X-PhoneBox-Timeout': String(timeout) } });
       if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
       const ct = r.headers.get('content-type') || '';
       // Awaited on purpose: the timer is cleared in finally, so returning the promise unawaited let a response that
@@ -764,15 +787,17 @@ export function whiteChartDash(index) {
 const CHART_GLIDE_MS = 1000;
 const chartGlides = new WeakMap();
 export function chart(canvas, series, opts = {}) {
+  // opts.frame: the sample count of the history drawn, when it is another computer's (see sourceOf)
+  const frame = opts.frame ?? histFrame;
   let st = chartGlides.get(canvas);
-  if (!st) chartGlides.set(canvas, st = { frame: histFrame, maxes: null, start: 0, from: null, carry: 0, raf: 0 });
+  if (!st) chartGlides.set(canvas, st = { frame, maxes: null, start: 0, from: null, carry: 0, raf: 0 });
   st.series = series;
   st.opts = opts;
   const maxes = series.map((s) => s.max || 1);
-  if (st.frame !== histFrame) {
+  if (st.frame !== frame) {
     // one new sample: glide; several (the page was hidden, the panel slept): just draw where things are now
-    const glide = histFrame - st.frame === 1 && st.maxes?.length === maxes.length && smoothMotion();
-    st.frame = histFrame;
+    const glide = frame - st.frame === 1 && st.maxes?.length === maxes.length && smoothMotion();
+    st.frame = frame;
     if (glide) {
       const now = performance.now();
       // a sample that comes before the last glide ended: keep the distance still to go, so the line never jumps back
@@ -910,7 +935,7 @@ export function gpuMem(g) {
 const memText = (m) => `${r1(m.used)} / ${Math.round(m.total)} ${tp('GB')}`;
 /** Board power: watts when a sensor gives them, otherwise the share of the power limit Windows reports. */
 export const gpuPower = (g) => (g?.power != null ? `${Math.round(g.power)} ${tp("W")}` : g?.powerPct != null ? tpv('{n}% power', { n: Math.round(g.powerPct) }) : null);
-export const netMax = () => Math.max(1, ...hist.down, ...hist.up) * 1.15;
+export const netMax = (s, hh = hist) => Math.max(1, ...hh.down, ...hh.up) * 1.15;
 
 export const METRICS = {
   cpu: { label: 'CPU', name: 'Processor', color: '--cpu', unit: '%', max: () => 100, val: (s) => s.pc?.cpu,
@@ -941,7 +966,7 @@ export const METRICS = {
     sub: (s) => '↑ ' + rateStr(s.pc?.netUpBps) + (s.ping?.ms != null ? ` · ${Math.round(s.ping.ms)} ms` : '') },
   down: { label: 'DOWNLOAD', name: 'Download', color: '--net', rate: true, max: netMax, val: (s) => s.pc?.netDownBps },
   up: { label: 'UPLOAD', name: 'Upload', color: '--up', rate: true, max: netMax, val: (s) => s.pc?.netUpBps },
-  ping: { label: 'PING', name: 'Ping', color: '--ping', unit: 'ms', max: () => Math.max(50, ...hist.ping) * 1.2, val: (s) => s.ping?.ms,
+  ping: { label: 'PING', name: 'Ping', color: '--ping', unit: 'ms', max: (s, hh = hist) => Math.max(50, ...hh.ping) * 1.2, val: (s) => s.ping?.ms,
     sub: (s) => (s.ping ? tpv('avg {avg} ms · loss {loss}%', { avg: s.ping.avgMs ?? '—', loss: s.ping.lossPct }) : '') },
   gputemp: { label: 'GPU TEMP', name: 'GPU temperature', color: '--gputemp', unit: '°C', max: () => 100, hot: [75, 85], val: (s) => gpuOf(s)?.temp,
     sub: (s) => {
@@ -959,7 +984,7 @@ export const METRICS = {
       return [g.temp != null ? tpv('Edge {n}°', { n: Math.round(g.temp) }) : null, g.memTemp != null ? tpv('Memory {n}°', { n: Math.round(g.memTemp) }) : null].filter(Boolean).join(' · ');
     } },
   gpupower: { label: 'GPU POWER', name: 'GPU power', color: '--gpupower', unit: (s) => (gpuOf(s)?.power != null ? 'W' : '%'),
-    max: (s) => { const g = gpuOf(s); return g?.power != null ? Math.max(g.powerLimit || 0, ...hist.gpupower, 50) : 100; },
+    max: (s, hh = hist) => { const g = gpuOf(s); return g?.power != null ? Math.max(g.powerLimit || 0, ...hh.gpupower, 50) : 100; },
     val: (s) => { const g = gpuOf(s); return g?.power ?? g?.powerPct; },
     sub: (s) => {
       const g = gpuOf(s);
@@ -967,11 +992,11 @@ export const METRICS = {
       if (g.power != null && g.powerLimit) return tpv('of {n} W limit', { n: Math.round(g.powerLimit) });
       return g.power != null ? shortGpu(g.name) : tp('of the power limit');
     } },
-  gpuclock: { label: 'GPU CLOCK', name: 'GPU clock', color: '--gpuclock', unit: 'MHz', max: () => Math.max(1000, ...hist.gpuclock) * 1.1, val: (s) => gpuOf(s)?.clock,
+  gpuclock: { label: 'GPU CLOCK', name: 'GPU clock', color: '--gpuclock', unit: 'MHz', max: (s, hh = hist) => Math.max(1000, ...hh.gpuclock) * 1.1, val: (s) => gpuOf(s)?.clock,
     sub: (s) => { const g = gpuOf(s); return g?.memClock != null ? tpv('Memory {n} MHz', { n: Math.round(g.memClock) }) : g?.clock == null ? tp('No clock data') : ''; } },
   cputemp: { label: 'CPU TEMP', name: 'CPU temperature', color: '--cputemp', unit: '°C', max: () => 100, hot: [75, 85], val: (s) => s.pc?.cpuTemp,
     sub: (s) => (s.pc?.cpuTemp == null ? tp('needs LibreHardwareMonitor') : shortCpu(s.pc?.cpuName)) },
-  cpupower: { label: 'CPU POWER', name: 'CPU power', color: '--cpupower', unit: 'W', max: () => Math.max(...hist.cpupower, 50), val: (s) => s.pc?.cpuPower,
+  cpupower: { label: 'CPU POWER', name: 'CPU power', color: '--cpupower', unit: 'W', max: (s, hh = hist) => Math.max(...hh.cpupower, 50), val: (s) => s.pc?.cpuPower,
     sub: (s) => (s.pc?.cpuPower != null ? shortCpu(s.pc?.cpuName) : s.os === 'windows' ? tp('needs LibreHardwareMonitor') : tp('No power data')) },
 };
 
@@ -4637,23 +4662,7 @@ export function applyState(s, replayGen = null) {
       histSeq = pc.seq ?? null;
       histRunId = pc.runId ?? null;
       histFrame++;
-      pushHist('cpu', pc.cpu);
-      pushHist('gpu', pc.gpu?.util);
-      pushHist('ram', pc.ramUsedGb);
-      // no swap, or an agent that doesn't measure it (Windows): no samples rather than a measured 0, so a chart shows
-      // nothing for it instead of a flat line at zero
-      if (pc.swapTotalGb != null) pushHist('swap', pc.swapUsedGb); else hist.swap.length = 0;
-      const mem = gpuMem(pc.gpu);
-      pushHist('vram', mem ? (mem.used / mem.total) * 100 : 0);
-      pushHist('down', pc.netDownBps);
-      pushHist('up', pc.netUpBps);
-      pushHist('ping', s.ping?.ms);
-      pushHist('gputemp', pc.gpu?.temp);
-      pushHist('cputemp', pc.cpuTemp);
-      pushHist('hotspot', pc.gpu?.hotSpot);
-      pushHist('gpupower', pc.gpu?.power ?? pc.gpu?.powerPct);
-      pushHist('gpuclock', pc.gpu?.clock);
-      pushHist('cpupower', pc.cpuPower);
+      pushSample(hist, s);
     }
   }
   emit('state');
@@ -4703,6 +4712,83 @@ function wokeUp() {
   if (anyNeeds('calendar')) loadCalendar();
   if (anyNeeds('work') && !streaming()) loadWork();
 }
+
+// ---------------------------------------------------------------- other computers on the same panel
+// A computer widget (metric tile, gauge, chart, memory & disks) can show another paired computer than the one the panel
+// is connected to: its "computer" option names it, as its agent calls itself (the name in the page overview's computer
+// list). Empty, or the name of the connected computer, shows the connected one. Naming computers instead of "this one"
+// keeps a layout right when the panel later hangs on another computer: a widget for the MacBook still shows the MacBook.
+// The app fetches that computer's state (/agent/pc/<name>/api/state: over USB when it is the plugged-in one, otherwise
+// over Wi-Fi with its pairing), once a second while a widget wants it and the panel is visible.
+const remotes = new Map(); // lower-case name -> { name, state, hist, frame, seq, runId, at, busy }
+const REMOTE_STALE_MS = 6000;
+const sameName = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+/** The computer a widget's options name, or null for the one the panel is connected to. */
+export function computerOf(o) {
+  const name = typeof o?.computer === 'string' ? o.computer.trim() : '';
+  if (!name || sameName(name, D.state?.host)) return null;
+  return name;
+}
+/**
+ * Where a computer widget reads from: { s: the state (null while there is none), hist, frame, name: null for the
+ * connected computer, otherwise the other computer's name, stale: true when that one has not answered for a while }.
+ */
+export function sourceOf(o) {
+  const name = computerOf(o);
+  if (!name) return { s: D.state, hist, frame: histFrame, name: null, stale: false };
+  // the editor's preview has no pairings: it draws the connected computer's values under the other one's name
+  if (PREVIEW) return { s: D.state, hist, frame: histFrame, name, stale: false };
+  const r = remotes.get(name.toLowerCase());
+  const stale = !r?.state || Date.now() - r.at > REMOTE_STALE_MS;
+  return { s: stale ? null : r.state, hist: r?.hist || newHist(), frame: r?.frame || 0, name, stale };
+}
+function wantedComputers() {
+  const names = new Map();
+  const visit = (x) => {
+    if (Array.isArray(x)) { x.forEach(visit); return; }
+    if (!x || typeof x !== 'object') return;
+    const n = computerOf(x.options);
+    if (n) names.set(n.toLowerCase(), n);
+    if (Array.isArray(x.widgets)) visit(x.widgets);
+    if (Array.isArray(x.options?.widgets)) visit(x.options.widgets);
+  };
+  for (const p of cfg.pages || []) if (p.enabled !== false) visit(p.widgets);
+  return names;
+}
+async function pollRemote(key, name) {
+  let r = remotes.get(key);
+  if (!r) remotes.set(key, r = { name, state: null, hist: newHist(), frame: 0, seq: null, runId: null, at: 0, busy: false });
+  if (r.busy) return;
+  r.busy = true;
+  try {
+    const s = await api('/state', 'GET', 3000, `/agent/pc/${encodeURIComponent(name)}/api`);
+    if (!s || typeof s !== 'object' || !s.pc) return;
+    const pc = s.pc;
+    if (pc.seq == null || pc.seq !== r.seq || (pc.runId ?? null) !== r.runId) {
+      r.seq = pc.seq ?? null;
+      r.runId = pc.runId ?? null;
+      r.frame++;
+      pushSample(r.hist, s);
+    }
+    r.state = s;
+    r.at = Date.now();
+    emit('state');
+  } catch (_) {
+    // not paired, not reachable: the widgets say so once the last answer is old (REMOTE_STALE_MS)
+  } finally { r.busy = false; }
+}
+let remoteWasStale = new Set();
+function pollRemotes() {
+  if (PREVIEW || idle()) return;
+  const wanted = wantedComputers();
+  for (const key of [...remotes.keys()]) if (!wanted.has(key)) remotes.delete(key);
+  for (const [key, name] of wanted) pollRemote(key, name);
+  // a computer that just stopped answering: draw its widgets once more so they show it
+  const stale = new Set([...wanted.keys()].filter((k) => { const r = remotes.get(k); return !r?.state || Date.now() - r.at > REMOTE_STALE_MS; }));
+  if ([...stale].some((k) => !remoteWasStale.has(k))) emit('state');
+  remoteWasStale = stale;
+}
+setInterval(pollRemotes, 1000);
 
 // Failed polls in a row. While the agent can't be reached, the poll waits 2, 4, 8 and then 10 s between attempts instead
 // of 1 s (#1035): each attempt costs the app a connection, and 10 s is still a quick return once the computer is back.
@@ -4820,7 +4906,9 @@ function reportBattery() {
     const b = JSON.parse(bridge.battery());
     // the phone's view of its USB link lets the agent explain a cable that only charges (see UsbDoctor.cs)
     const usb = b.usb ? ['connected', 'configured', 'adb'].filter((k) => b.usb[k]).join(',') || 'none' : '';
-    if (b.level >= 0) api(`/phone/battery?level=${b.level}&plugged=${!!b.plugged}&temp=${b.temp || 0}&source=${b.source || ''}&usb=${usb}&viewWidth=${window.innerWidth}&viewHeight=${window.innerHeight}`, 'POST', 4000).catch(() => {});
+    // the names of the paired computers go along, so the editor can offer them for a widget's "computer"
+    const pcs = pairedPcs().map((p) => p.name).filter(Boolean).slice(0, 12).map((n) => '&pcs=' + encodeURIComponent(n)).join('');
+    if (b.level >= 0) api(`/phone/battery?level=${b.level}&plugged=${!!b.plugged}&temp=${b.temp || 0}&source=${b.source || ''}&usb=${usb}&viewWidth=${window.innerWidth}&viewHeight=${window.innerHeight}${pcs}`, 'POST', 4000).catch(() => {});
   } catch (_) {}
 }
 let resizeReportTimer;

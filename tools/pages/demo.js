@@ -1582,6 +1582,8 @@
       rulesPaused = m > 0 ? now() + m * 60e3 : 0;
       return json({ pausedUntil: rulesPaused || null });
     }
+    // the editor's list for a widget's "computer" option (another computer the phone is paired with)
+    if (path === '/api/computers') return json({ self: 'DESK-PC', paired: ['MacBook-Air'] });
     if (path === '/api/phone/battery' && method === 'POST') {
       phoneBattery = {
         level: Math.max(0, Math.min(100, +q.get('level') || 0)),

@@ -640,6 +640,19 @@ the selected phone.
 The phone app holds no `WAKE_LOCK` permission, so the phone relights through the agent's wake key or when USB power
 returns. A phone paired over Wi-Fi only (no USB) can stay dark until you touch it.
 
+## Several computers on one panel
+
+The **Metric tile**, **Gauge**, **Chart** and **Memory & disks** widgets have a **Computer** setting. Left empty, a
+widget shows the computer the phone is connected to. Pick another computer and the widget shows that one, so one page
+can hold, say, the MacBook's CPU next to the gaming PC's. The phone must be paired with that computer over Wi-Fi
+(**Settings › Wi-Fi & Tailscale** on that computer, then scan its pairing code with the phone); the panel then reads its
+values over Wi-Fi once a second, or over USB when it is the plugged-in one. The list offers this computer and the ones
+the phone reports being paired with; **Other name…** takes any computer name as its agent reports it.
+
+Name every computer, including the one the phone is plugged into now: a widget set to "MacBook" keeps showing the
+MacBook after the phone moves to another computer, while an empty one follows the phone. To move the layout, export
+the pages in the editor and import them on the new computer.
+
 ## Wake-on-LAN
 
 A **Wake a computer** shortcut (Settings › Shortcuts › preset *Built-in: wake a computer*) turns on another machine on

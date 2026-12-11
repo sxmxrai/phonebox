@@ -1278,12 +1278,16 @@ app.MapPost("/api/rules/test", (RuleConfig rule, RuleEngine rules) =>
 BridgeApi.Map(app, gate);
 
 // The phone reports its battery (charge guard); the settings show the guard's state and can switch the power to test it.
-app.MapPost("/api/phone/battery", (HttpRequest request, int level, bool plugged, double? temp, string? source, string? usb, int? viewWidth, int? viewHeight) =>
+app.MapPost("/api/phone/battery", (HttpRequest request, int level, bool plugged, double? temp, string? source, string? usb, int? viewWidth, int? viewHeight, string[]? pcs) =>
 {
     ChargeGuard.Report(level, plugged, temp, source, usb);
     PhoneRegistry.SetViewport(request.Headers["X-PhoneBox-Device"].ToString(), viewWidth, viewHeight);
+    // the computers the phone is paired with, by name: the editor offers them for a widget's "computer" option
+    if (pcs is { Length: > 0 }) PanelComputers.Report(pcs);
     return Results.Ok();
 });
+// The editor's list for a widget's "computer" option: this computer and the ones the phones are paired with.
+app.MapGet("/api/computers", () => Results.Json(new { self = Environment.MachineName, paired = PanelComputers.Names() }));
 app.MapGet("/api/charge", (ChargeGuard guard) => Results.Json(guard.Status()));
 app.MapPost("/api/charge/test", async (string action, ChargeGuard guard, ConfigStore cfg) =>
 {
