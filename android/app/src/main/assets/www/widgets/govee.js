@@ -36,7 +36,7 @@ W.govee = {
     const head = h('div', 'w-title', o.title || en('Govee lights'));
     const keyLabel = h('span', 'k-label', o.title || '');
     const power = buttonOnly
-      ? h('button', 'key toggle gv-power', h('span', 'k-icon', rich('💡')), keyLabel, h('span', 'gv-state'))
+      ? h('button', 'key toggle gv-power' + (o.title ? '' : ' k-nolabel'), h('span', 'k-icon', rich('💡')), ...(o.title ? [keyLabel] : []), h('span', 'gv-state'))
       : h('button', 'gv-power', h('span', 'gv-dot'), h('span', 'gv-state'));
     const slider = h('input', 'gv-bright');
     slider.type = 'range'; slider.min = '1'; slider.max = '100'; slider.step = '1';
@@ -112,7 +112,7 @@ W.govee = {
       if (buttonOnly) {
         power.style.setProperty('--k', shown || '#6b7280');
         power.classList.toggle('on', !!(l && l.on));
-        if (!o.title) keyLabel.textContent = l ? (l.sku || 'Govee') : tp('Govee lights');
+        if (!o.title) power.setAttribute('aria-label', l ? (l.sku || 'Govee') : tp('Govee lights')); // no text on the key unless a title is set
         power.title = msg.textContent;
       }
       if (!dragging && l && l.brightness != null) {

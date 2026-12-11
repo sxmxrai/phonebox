@@ -51,14 +51,15 @@ test('the 1x1 button look only switches the light on and off', async ({ page }) 
   await page.goto('/panel/');
   const w = page.locator('.w-govee.gv-btnmode');
   await expect(w).toHaveClass(/bare/);
-  await expect(w.locator('.key .k-label')).toHaveText('H6056');
+  await expect(w.locator('.key .k-label')).toHaveCount(0);
+  await expect(w.locator('.key')).toHaveAttribute('aria-label', 'H6056');
   await expect(w.locator('.key')).not.toHaveClass(/\bon\b/);
   await expect(w.locator('.gv-bright, .gv-sw')).toHaveCount(0);
   await w.locator('.key').click();
   await expect(w.locator('.key')).toHaveClass(/\bon\b/);
   expect(await page.evaluate(() => window.__goveeSent)).toEqual([['192.168.1.50', 'turn', 'on']]);
   const box = await w.boundingBox();
-  for (const el of await w.locator('.key, .k-icon, .k-label').all()) {
+  for (const el of await w.locator('.key, .k-icon').all()) {
     const b = await el.boundingBox();
     expect(b.y + b.height).toBeLessThanOrEqual(box.y + box.height + 1);
   }
