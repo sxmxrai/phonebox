@@ -2506,6 +2506,43 @@ W.quotaring = {
   },
 };
 
+const qbLabel = (l) => (l.windowSec ? (l.windowSec >= 86400 ? Math.round(l.windowSec / 86400) + 'd' : Math.round(l.windowSec / 3600) + 'h')
+  : quotaText(l.label));
+
+/** The time left, as short as it gets: 1:20 (hours:minutes), or 3d past a day. */
+const qbLeft = (ms) => {
+  const m = Math.max(0, Math.round(ms / 60000));
+  return m >= 1440 ? Math.round(m / 1440) + 'd' : `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+};
+
+/** One provider's limits in a single row (3×1): a thin bar per limit and the time to the next reset. */
+W.quotabar = {
+  needs: ['quotas', 'tick'],
+  create(box, { o }) {
+    const prov = o.provider || 'claude';
+    const st = Q_STYLE[String(prov).split('@')[0]] || { color: '#94a3b8', logo: '●' };
+    box.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);
+    let last = 0;
+    const render = () => {
+      const p = quotaProviders().find((x) => x.id === prov);
+      const limits = (p?.limits || []).slice(0, 2);
+      if (!limits.length) { box.replaceChildren(h('span', 'qb-logo', st.logo), h('span', 'qb-wait', D.quotas ? tp('No data') : tp('Waiting…'))); return; }
+      const bars = limits.map((l) => {
+        const fill = h('i');
+        fill.style.width = Math.max(0, Math.min(100, l.percent)) + '%';
+        const row = h('div', 'qb-row', h('span', 'qb-l', qbLabel(l)), h('div', 'qb-track', fill), h('b', 'qb-p', Math.round(l.percent) + '%'));
+        row.style.setProperty('--qc', l.percent >= 90 ? 'var(--err)' : l.percent >= 80 ? 'var(--warn)' : 'var(--q)');
+        return row;
+      });
+      const soon = limits.filter((l) => l.resetsAt).sort((a, b) => a.resetsAt - b.resetsAt)[0];
+      box.classList.toggle('hot', limits.some((l) => l.percent >= 90));
+      box.replaceChildren(h('span', 'qb-logo', st.logo), h('div', 'qb-bars', ...bars),
+        soon ? h('span', 'qb-reset', '↻ ' + qbLeft(soon.resetsAt - Date.now())) : null);
+    };
+    return { update(kind) { if (kind === 'tick' && Date.now() - last < 30_000) return; last = Date.now(); render(); } };
+  },
+};
+
 W.volume = {
   needs: ['state'],
   create(box) {

@@ -307,7 +307,7 @@ public sealed class AgentConfig
         {
             "codexbar" or "quotas" => WidgetIncludesProvider(w, id),
             "clock" => w.Bool("status") != false && WidgetIncludesProvider(w, id),
-            "quotaring" => w.Str("provider") == id,
+            "quotaring" or "quotabar" => w.Str("provider") == id,
             _ => false,
         });
 
