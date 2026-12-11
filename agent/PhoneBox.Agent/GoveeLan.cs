@@ -90,6 +90,7 @@ public sealed class GoveeLan(ILogger<GoveeLan> log) : IDisposable
         if (msg == null) return problem;
         EnsureSocket();
         if (socket == null) return error ?? "the Govee connection is not open";
+        log.LogInformation("Govee: {Cmd} {Value} -> {Ip}", cmd, value, addr);
         Send(addr, CommandPort, msg);
         // the light answers no command, so update what the widget shows and ask for the real state a moment later
         var l = lights.GetOrAdd(addr.ToString(), k => new Light { Ip = k, SeenUtc = DateTime.UtcNow });

@@ -10,6 +10,7 @@ import { every } from './helpers.js';
 
 export const GOVEE_DEFAULT_COLOURS = '#ff2a2a #ff8a00 #ffd400 #2bff6a #00b4ff #7a3cff #ff3ccf';
 const WARM = 2700, COLD = 6500;
+const TAP_GAP = 1500;
 
 /** The colour buttons of the option: up to 12 valid #RRGGBB colours. */
 export function goveeColours(text) {
@@ -72,7 +73,14 @@ W.govee = {
       if (err) toast(err, 'err');
     };
 
-    power.addEventListener('click', () => { haptic(); const l = lead(); send('turn', l && l.on ? 'off' : 'on'); });
+    // A second tap right after the first (a bump while picking the tablet up, a palm on the edge) would switch the
+    // lights straight back: taps within TAP_GAP ms of the last switch are ignored.
+    let lastToggle = 0;
+    power.addEventListener('click', () => {
+      if (Date.now() - lastToggle < TAP_GAP) return;
+      lastToggle = Date.now();
+      haptic(); const l = lead(); send('turn', l && l.on ? 'off' : 'on');
+    });
     slider.addEventListener('input', () => {
       dragging = true;
       slider.style.setProperty('--p', slider.value + '%');
